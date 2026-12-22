@@ -1,0 +1,84 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
+import { demo } from "../src/lib/demo";
+
+test("subpath demo, inspection controls and local PDF export", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (err) => failures.push(err.message));
+  page.on("request", (r) => {
+    if (
+      !r.url().startsWith("http://127.0.0.1:4184/pdf-redline/") ||
+      r.method() !== "GET"
+    )
+      failures.push(r.url());
+  });
+  page.on("response", (r) => {
+    if (!r.ok()) failures.push(r.url());
+  });
+  await page.goto("./");
+  await expect(page.locator("footer")).toContainText("对比完成3 / 4");
+  await expect(page.locator(".new")).toHaveText([
+    "¥18,200",
+    "15 days",
+    "18.00%",
+  ]);
+  await expect(page.locator("nav .thumb")).toHaveCount(4);
+  await page.getByText("EN", { exact: true }).click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Side by side").click();
+  await expect(page.locator(".sheet canvas")).toHaveCount(2);
+  await button("Curtain").click();
+  await page.getByRole("slider").fill("65");
+  await expect(page.locator(".second")).toHaveCSS("clip-path", /65%/);
+  await button("Flicker").click();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".flip")).toContainText("B");
+  await button("Overlay").click();
+  await page.getByText("Mask only").click();
+  await button("Next changed page").click();
+  await expect(page.locator(".old")).toContainText("five years");
+  await expect(page.locator("footer")).toContainText("(-8, -6)");
+  await button("Export report").click();
+  const pending = page.waitForEvent("download");
+  await button("Annotated PDF").click();
+  const file = await pending;
+  const pdf = await PDFDocument.load(await readFile(await file.path()));
+  expect(pdf.getPageCount()).toBe(4);
+  expect(failures).toEqual([]);
+});
+test("file replacement, pairing and recovery from a bad PDF", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(page.locator("footer")).toContainText("对比完成3 / 4");
+  const b = page.getByLabel("PDF B", { exact: true });
+  await b.setInputFiles({
+    name: "bad.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("bad"),
+  });
+  await expect(page.getByRole("alert")).toBeVisible();
+  const doc = await PDFDocument.load(await demo(false));
+  doc.insertPage(1, [600, 800]);
+  await b.setInputFiles({
+    name: "insert.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from(await doc.save()),
+  });
+  await expect(page.locator("footer")).toContainText("对比完成4 / 5");
+  await page.locator(".settings").click();
+  await page.getByLabel("起始页").fill("2");
+  await page.getByLabel("页面偏移").fill("1");
+  await page.getByText("应用设置").click();
+  await expect(page.locator("footer")).toContainText("对比完成1 / 5");
+  await page.locator(".action button").click();
+  await expect(page.locator(".inspector")).toContainText("新增页面");
+  await page.locator(".swap").click();
+  await expect(page.locator("footer")).toContainText("对比完成1 / 5");
+  await page.locator(".action button").click();
+  await expect(page.locator(".inspector")).toContainText("删除页面");
+});
