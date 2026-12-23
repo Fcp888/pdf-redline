@@ -33,7 +33,15 @@ import {
   Flag,
   Copy,
 } from "lucide-react";
-import { pairPages } from "./lib/diffEngine";
+import { pairPages, type Pair } from "./lib/diffEngine";
+import { alignPagesBySignature, pageSignature } from "./lib/pageAlign";
+import {
+  buildSession,
+  pairKey,
+  parseSession,
+  sha256Hex,
+  type SessionReviewEntry,
+} from "./lib/session";
 import { open } from "./lib/open";
 import {
   compare,
@@ -60,7 +68,13 @@ import "./style.css";
 
 type Source = { name: string; data: Uint8Array };
 type Sources = [Source, Source];
-const defaults = { autoAlign: true, tolerance: 18, pageShift: 0, start: 1 };
+const defaults = {
+  autoAlign: true,
+  tolerance: 18,
+  pageShift: 0,
+  start: 1,
+  smartAlign: false,
+};
 const configKeys = Object.keys(defaults) as (keyof typeof defaults)[];
 type T = (zh: string, en: string) => string;
 type Row = ReviewRow & {
@@ -109,6 +123,7 @@ function Viewer({
         e.code === "Space" &&
         !document.querySelector("dialog[open]") &&
         !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement) &&
         !(e.target instanceof HTMLElement && e.target.closest(".review"))
       ) {
         e.preventDefault();
@@ -287,6 +302,10 @@ function App() {
   const [palette, setPalette] = useState<Palette>("redTeal");
   const [copied, setCopied] = useState(false);
   const [manualCopy, setManualCopy] = useState("");
+  const [sessionNotice, setSessionNotice] = useState("");
+  const [smartPairs, setSmartPairs] = useState<Pair[] | null>(null);
+  const [restoredPairs, setRestoredPairs] = useState<Pair[] | null>(null);
+  const pendingReviews = useRef<Map<string, SessionReviewEntry> | null>(null);
   const [drag, hover] = useState(-1);
   const statusLabels = {
     Unreviewed: t("待审核", "Unreviewed"),
@@ -307,21 +326,30 @@ function App() {
   ];
   const pairs = useMemo(
     () =>
-      docs
-        ? pairPages(
-            docs[0].numPages,
-            docs[1].numPages,
-            config.pageShift,
-            config.start,
-          )
-        : [],
-    [docs, config],
+      !docs
+        ? []
+        : restoredPairs
+          ? restoredPairs
+          : config.smartAlign && smartPairs
+            ? smartPairs
+            : pairPages(
+                docs[0].numPages,
+                docs[1].numPages,
+                config.pageShift,
+                config.start,
+              ),
+    [docs, config, smartPairs, restoredPairs],
   );
   const pair = pairs[index],
     s = rows[index]?.pair === pair ? rows[index]?.summary : undefined;
   function signOff(status: ReviewStatus) {
     setRows((current) =>
       current.map((row) => (row.pair === pair ? { ...row, status } : row)),
+    );
+  }
+  function updateNote(note: string) {
+    setRows((current) =>
+      current.map((row) => (row.pair === pair ? { ...row, note } : row)),
     );
   }
   const total = rows.filter((r) => r.summary.different).length,
@@ -340,6 +368,9 @@ function App() {
         { name: "Service Agreement_v2.pdf", data: b },
       ]);
       configure(defaults);
+      setSmartPairs(null);
+      setRestoredPairs(null);
+      pendingReviews.current = null;
       go(0);
       switchMode(0);
       resize(100);
@@ -360,6 +391,9 @@ function App() {
   }, [en]);
   useEffect(() => {
     setDocs(undefined);
+    setSmartPairs(null);
+    setRestoredPairs(null);
+    pendingReviews.current = null;
     fail("");
     go(0);
     first.current = undefined;
@@ -378,6 +412,42 @@ function App() {
       tasks.forEach((task) => void task.destroy());
     };
   }, [files]);
+  useEffect(() => {
+    if (!docs || !config.smartAlign || restoredPairs) {
+      if (!config.smartAlign) setSmartPairs(null);
+      return;
+    }
+    let active = true;
+    async function extractSignatures(doc: Docs[0]) {
+      const sigs = [];
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p);
+        const content = await page.getTextContent();
+        let text = "";
+        for (const item of content.items) {
+          if ("str" in item) text += item.str + " ";
+        }
+        page.cleanup();
+        sigs.push(pageSignature(text));
+      }
+      return sigs;
+    }
+    Promise.all([extractSignatures(docs[0]), extractSignatures(docs[1])])
+      .then(([a, b]) => {
+        if (!active) return;
+        const aligned = alignPagesBySignature(a, b);
+        setSmartPairs(
+          aligned?.pairs ??
+            pairPages(docs[0].numPages, docs[1].numPages, config.pageShift, config.start),
+        );
+      })
+      .catch((e) => {
+        if (active) problem(e);
+      });
+    return () => {
+      active = false;
+    };
+  }, [docs, config.smartAlign, config.pageShift, config.start, restoredPairs]);
   // Keep thumbnails and summaries only. Re-render on demand.
   const first = useRef<Preview | undefined>(undefined);
   useEffect(() => {
@@ -387,20 +457,24 @@ function App() {
     let active = true;
     fail("");
     async function scan(docs: Docs) {
+      const saved = pendingReviews.current;
       for (const p of pairs) {
         const v = await compare(docs, p, config);
         if (!active) return;
         if (p === pairs[0]) first.current = v;
+        const hit = saved?.get(pairKey(p));
         const row: Row = {
           pair: p,
           summary: v.summary,
           thumbnail: thumbnail(v),
-          status: "Unreviewed",
+          status: hit?.status ?? "Unreviewed",
+          ...(hit?.note ? { note: hit.note } : {}),
         };
         setRows((rows) => [...rows, row]);
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (!active) return;
       }
+      pendingReviews.current = null;
     }
     scan(docs).catch((e) => {
       if (active) problem(e);
@@ -450,6 +524,9 @@ function App() {
         data: new Uint8Array(await file.arrayBuffer()),
       };
       setFiles(next);
+      setSmartPairs(null);
+      setRestoredPairs(null);
+      pendingReviews.current = null;
       configure({ ...config, start: 1, pageShift: 0 });
     } catch (e) {
       problem(e);
@@ -468,6 +545,84 @@ function App() {
       setManualCopy("");
     } catch {
       setManualCopy(text);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function saveSession() {
+    if (!files || !docs || busy || !ready) return;
+    setBusy("session");
+    try {
+      const [hashA, hashB] = await Promise.all([
+        sha256Hex(files[0].data),
+        sha256Hex(files[1].data),
+      ]);
+      const payload = buildSession({
+        a: { name: files[0].name, sha256: hashA, pages: docs[0].numPages },
+        b: { name: files[1].name, sha256: hashB, pages: docs[1].numPages },
+        config,
+        pairs,
+        rows,
+      });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], {
+          type: "application/json",
+        }),
+      );
+      a.download = "pdf-redline-session.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      setSessionNotice(
+        t("已导出审核会话（不含 PDF 内容）", "Session JSON saved (no PDF bytes)."),
+      );
+    } catch (e) {
+      problem(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function loadSession(file: File | undefined) {
+    if (!file || !files || !docs || busy) return;
+    setBusy("session");
+    try {
+      const [raw, hashA, hashB] = await Promise.all([
+        file.text(),
+        sha256Hex(files[0].data),
+        sha256Hex(files[1].data),
+      ]);
+      const { session: loaded, hashMismatch } = parseSession(raw, {
+        pagesA: docs[0].numPages,
+        pagesB: docs[1].numPages,
+        hashA,
+        hashB,
+      });
+      pendingReviews.current = new Map(loaded.reviews.map((r) => [r.key, r]));
+      setRestoredPairs(loaded.pairs);
+      configure({
+        autoAlign: loaded.config.autoAlign,
+        tolerance: loaded.config.tolerance,
+        pageShift: loaded.config.pageShift,
+        start: loaded.config.start,
+        smartAlign: Boolean(loaded.config.smartAlign),
+      });
+      go(0);
+      setSessionNotice(
+        hashMismatch
+          ? t(
+              "已载入会话，但 PDF 的 SHA-256 与会话记录不一致，请核对文件是否匹配。",
+              "Session loaded, but SHA-256 differs from the recorded PDFs. Verify files match.",
+            )
+          : t(
+              `已恢复 ${loaded.reviews.length} 条审核记录。`,
+              `Restored ${loaded.reviews.length} review record(s).`,
+            ),
+      );
+    } catch (e) {
+      setSessionNotice(
+        t("无法载入会话：", "Could not load session: ") +
+          (e instanceof Error ? e.message : String(e)),
+      );
     } finally {
       setBusy("");
     }
@@ -582,6 +737,9 @@ function App() {
                 onClick={() => {
                   if (files) {
                     setFiles([files[1], files[0]]);
+                    setSmartPairs(null);
+                    setRestoredPairs(null);
+                    pendingReviews.current = null;
                     configure({ ...config, pageShift: -config.pageShift });
                   }
                 }}
@@ -851,6 +1009,15 @@ function App() {
                     );
                   })}
                 </div>
+                <textarea
+                  className="reviewNote"
+                  rows={2}
+                  maxLength={1000}
+                  aria-label={t("本页审核备注", "Reviewer note for this page")}
+                  placeholder={t("可选：记录本页审核备注…", "Optional reviewer note for this page…")}
+                  value={rows[index].note ?? ""}
+                  onChange={(e) => updateNote(e.target.value)}
+                />
                 <Details s={s} key={index} t={t} />
               </>
             )}
@@ -886,6 +1053,7 @@ function App() {
         onClose={() => {
           setCopied(false);
           setManualCopy("");
+          setSessionNotice("");
         }}
         onCancel={(e) => {
           if (busy) e.preventDefault();
@@ -906,8 +1074,11 @@ function App() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (configKeys.some((key) => draft[key] !== config[key]))
+              if (configKeys.some((key) => draft[key] !== config[key])) {
+                setRestoredPairs(null);
+                pendingReviews.current = null;
                 configure(draft);
+              }
               go(0);
               dialog.current?.close();
             }}
@@ -933,12 +1104,26 @@ function App() {
               {draft.tolerance}
             </label>
             <label>
+              <input
+                type="checkbox"
+                checked={draft.smartAlign}
+                onChange={(e) =>
+                  edit({ ...draft, smartAlign: e.target.checked })
+                }
+              />
+              {t(
+                "自动匹配多处插删页面（按文本指纹）",
+                "Auto-match inserted/deleted pages (text fingerprints)",
+              )}
+            </label>
+            <label>
               {t("起始页", "Start page")}
               <input
                 type="number"
+                disabled={draft.smartAlign}
                 min={1}
                 max={docs ? Math.min(...docs.map((d) => d.numPages)) + 1 : 1}
-                required
+                required={!draft.smartAlign}
                 value={draft.start || ""}
                 onChange={(e) => edit({ ...draft, start: +e.target.value })}
               />
@@ -947,11 +1132,12 @@ function App() {
               {t("页面偏移", "Page shift")}
               <input
                 type="number"
+                disabled={draft.smartAlign}
                 min={-(docs?.[0].numPages ?? 0)}
                 max={docs?.[1].numPages ?? 0}
                 defaultValue={config.pageShift}
                 key={session}
-                required
+                required={!draft.smartAlign}
                 onChange={(e) => edit({ ...draft, pageShift: +e.target.value })}
               />
             </label>
@@ -1052,6 +1238,34 @@ function App() {
                 <Download />
               </button>
             ))}
+            <div className="sessionActions">
+              <button
+                className="format"
+                disabled={!!busy}
+                onClick={saveSession}
+              >
+                <Download />
+                {t("保存审核会话 JSON", "Save Session JSON")}
+              </button>
+              <label className="format fileBtn">
+                <Upload />
+                {t("载入审核会话", "Load Session")}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    void loadSession(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            {sessionNotice && (
+              <p className="warning" role="status">
+                {sessionNotice}
+              </p>
+            )}
           </div>
         )}
       </dialog>

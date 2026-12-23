@@ -2,15 +2,15 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { Summary } from "./render";
 export const statuses = ["Unreviewed", "Verified", "Flagged"] as const;
 export type ReviewStatus = (typeof statuses)[number];
-export type ReviewRow = { summary: Summary; status: ReviewStatus };
-type ReviewedPage = Summary & { status: ReviewStatus };
+export type ReviewRow = { summary: Summary; status: ReviewStatus; note?: string };
+type ReviewedPage = Summary & { status: ReviewStatus; note?: string };
 
 export function reviewReport(rows: ReviewRow[], changedOnly: boolean) {
   const changed = rows.filter((r) => r.summary.different);
-  const pages = (changedOnly ? changed : rows).map(({ summary, status }) => ({
-    ...summary,
-    status,
-  }));
+  const pages = (changedOnly ? changed : rows).map(({ summary, status, note }) => {
+    const cleanNote = note?.trim();
+    return cleanNote ? { ...summary, status, note: cleanNote } : { ...summary, status };
+  });
   return { pages, changed: changed.length, total: rows.length };
 }
 
@@ -48,10 +48,13 @@ const cell = (value: string) =>
     (c) => `&#${c.charCodeAt(0)};`,
   );
 
-function changes(s: Summary) {
-  if (!s.a) return "Inserted page";
-  if (!s.b) return "Deleted page";
+function changes(s: ReviewedPage) {
+  if (!s.a && !s.note) return "Inserted page";
+  if (!s.b && !s.note) return "Deleted page";
   const notes = [];
+  if (!s.a) notes.push("Inserted page");
+  if (!s.b) notes.push("Deleted page");
+  if (s.note) notes.push(`**Note:** ${cell(s.note)}`);
   if (s.sizeChanged) notes.push("Page size changed");
   if (s.textLayerChanged) notes.push("Text layer changed");
   for (const e of s.edits ?? []) {
@@ -109,6 +112,7 @@ export function htmlReport(rows: ReviewedPage[]) {
           (s.different ? "Changed" : "Identical") +
           " · Review: " +
           s.status +
+          (s.note ? "<p><strong>Note:</strong> " + escape(s.note) + "</p>" : "") +
           (s.edits ?? [])
             .map(
               (e) =>

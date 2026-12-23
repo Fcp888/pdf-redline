@@ -948,3 +948,49 @@ p {
     display: none;
   }
 }
+
+.reviewNote {
+  width: 100%;
+  margin: 8px 0 12px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12.5px;
+  resize: vertical;
+  background: #fff;
+  color: inherit;
+}
+.reviewNote:focus {
+  outline: 2px solid #0f766e33;
+  border-color: var(--teal);
+}
+.sessionActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: stretch;
+}
+.sessionActions .format {
+  margin: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 9px 10px;
+}
+.fileBtn {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.fileBtn input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
