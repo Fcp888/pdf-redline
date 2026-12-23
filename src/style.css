@@ -857,7 +857,8 @@ p {
     flex-basis: 100%;
   }
   .slot:nth-child(2) {
-    flex-basis: 65%;
+    flex: 1 1 0;
+    min-width: 0;
   }
   .settings {
     margin-left: 0;
@@ -918,6 +919,9 @@ p {
   }
   .review button {
     flex-direction: column;
+  }
+  .sessionActions {
+    grid-template-columns: 1fr;
   }
   .format {
     white-space: normal;
@@ -980,7 +984,8 @@ p {
   justify-content: center;
   gap: 6px;
   font-size: 13px;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
   padding: 9px 10px;
 }
 .fileBtn {

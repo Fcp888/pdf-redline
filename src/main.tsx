@@ -304,6 +304,7 @@ function App() {
   const [manualCopy, setManualCopy] = useState("");
   const [sessionNotice, setSessionNotice] = useState("");
   const [smartPairs, setSmartPairs] = useState<Pair[] | null>(null);
+  const [smartFallback, setSmartFallback] = useState(false);
   const [restoredPairs, setRestoredPairs] = useState<Pair[] | null>(null);
   const pendingReviews = useRef<Map<string, SessionReviewEntry> | null>(null);
   const [drag, hover] = useState(-1);
@@ -369,6 +370,7 @@ function App() {
       ]);
       configure(defaults);
       setSmartPairs(null);
+      setSmartFallback(false);
       setRestoredPairs(null);
       pendingReviews.current = null;
       go(0);
@@ -392,6 +394,7 @@ function App() {
   useEffect(() => {
     setDocs(undefined);
     setSmartPairs(null);
+    setSmartFallback(false);
     setRestoredPairs(null);
     pendingReviews.current = null;
     fail("");
@@ -414,7 +417,10 @@ function App() {
   }, [files]);
   useEffect(() => {
     if (!docs || !config.smartAlign || restoredPairs) {
-      if (!config.smartAlign) setSmartPairs(null);
+      if (!config.smartAlign) {
+        setSmartPairs(null);
+        setSmartFallback(false);
+      }
       return;
     }
     let active = true;
@@ -436,13 +442,19 @@ function App() {
       .then(([a, b]) => {
         if (!active) return;
         const aligned = alignPagesBySignature(a, b);
+        setSmartFallback(aligned === null);
         setSmartPairs(
           aligned?.pairs ??
             pairPages(docs[0].numPages, docs[1].numPages, config.pageShift, config.start),
         );
       })
-      .catch((e) => {
-        if (active) problem(e);
+      .catch(() => {
+        if (active) {
+          setSmartFallback(true);
+          setSmartPairs(
+            pairPages(docs[0].numPages, docs[1].numPages, config.pageShift, config.start),
+          );
+        }
       });
     return () => {
       active = false;
@@ -453,7 +465,7 @@ function App() {
   useEffect(() => {
     setRows([]);
     first.current = undefined;
-    if (!docs) return;
+    if (!docs || (config.smartAlign && !restoredPairs && !smartPairs)) return;
     let active = true;
     fail("");
     async function scan(docs: Docs) {
@@ -482,7 +494,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [pairs, docs, config]);
+  }, [pairs, docs, config, restoredPairs, smartPairs]);
   useEffect(() => {
     setView(undefined);
     if (!docs || !s || !pair) return;
@@ -571,13 +583,18 @@ function App() {
         }),
       );
       a.download = "pdf-redline-session.json";
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       setSessionNotice(
         t("已导出审核会话（不含 PDF 内容）", "Session JSON saved (no PDF bytes)."),
       );
     } catch (e) {
-      problem(e);
+      setSessionNotice(
+        t("无法保存会话：", "Could not save session: ") +
+          (e instanceof Error ? e.message : String(e)),
+      );
     } finally {
       setBusy("");
     }
@@ -987,6 +1004,14 @@ function App() {
             )}
           </div>
           <div className="inspector">
+            {smartFallback && config.smartAlign && !restoredPairs && (
+              <p className="warning" role="status">
+                {t(
+                  "页数较多或文本较少，智能对齐已回退为按页序配对。",
+                  "Smart alignment fell back to linear pairing (page limit or sparse text).",
+                )}
+              </p>
+            )}
             {s && (
               <>
                 <div
@@ -1147,7 +1172,7 @@ function App() {
                 "For two pages inserted at B3, start at 3 with shift 2. Use −2 for two pages removed.",
               )}
             </p>
-            {rows.some((row) => row.status !== "Unreviewed") && (
+            {rows.some((row) => row.status !== "Unreviewed" || row.note?.trim()) && (
               <p className="warning">
                 {t(
                   "修改对比设置会重置所有审核状态。",
