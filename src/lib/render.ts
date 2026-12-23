@@ -1,4 +1,5 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { applyPalette, inkColor, type Palette } from "./palette";
 import { diffPixels, diffText, type Pair, type Options } from "./diffEngine";
 export type Docs = [PDFDocumentProxy, PDFDocumentProxy];
 export function surface(w: number, h: number) {
@@ -95,21 +96,28 @@ export async function compare(docs: Docs, pair: Pair, options: Options) {
 }
 export type Preview = Awaited<ReturnType<typeof compare>>;
 export type Summary = Preview["summary"];
-export function highlighted(view: Preview, mask = false) {
+export function highlighted(
+  view: Preview,
+  mask = false,
+  palette: Palette = "redTeal",
+) {
   const { w, h, regions } = view.summary;
   const ctx = surface(w, h);
   ctx.drawImage(view.overlay, 0, 0);
-  if (mask) {
-    const image = ctx.getImageData(0, 0, w, h),
-      p = image.data;
-    for (let i = 0; i < p.length; i += 4)
-      if (p[i] === p[i + 1]) p[i] = p[i + 1] = p[i + 2] = 255;
+  if (mask || palette !== "redTeal") {
+    const image = ctx.getImageData(0, 0, w, h);
+    applyPalette(image.data, palette, mask);
     ctx.putImageData(image, 0, 0);
   }
   for (const box of regions.slice(0, 400)) {
     const add = box.kind === "add";
-    ctx.fillStyle = add ? "#08ad8117" : "#fa325714";
-    ctx.strokeStyle = add ? "#009777" : "#ed4665";
+    if (palette === "redTeal") {
+      ctx.fillStyle = add ? "#08ad8117" : "#fa325714";
+      ctx.strokeStyle = add ? "#009777" : "#ed4665";
+    } else {
+      ctx.strokeStyle = inkColor(palette, add ? "add" : "remove");
+      ctx.fillStyle = inkColor(palette, add ? "add" : "remove", 0.08);
+    }
     ctx.lineWidth = 2;
     ctx.setLineDash(box.kind === "remove" ? [6, 3] : []);
     ctx.beginPath();

@@ -12,19 +12,25 @@ import {
   type Summary,
 } from "../src/lib/render";
 import { pairPages } from "../src/lib/diffEngine";
-import { redline, htmlReport } from "../src/lib/report";
+import {
+  redline,
+  htmlReport,
+  markdownReport,
+  reviewReport,
+} from "../src/lib/report";
 
 afterEach(() => vi.unstubAllGlobals());
 it("escapes markup in standalone HTML", () => {
   const html = htmlReport([
     {
+      status: "Unreviewed",
       a: 1,
       b: 1,
       percent: 0,
       edits: [
         { context: "<svg>", before: "<script>", after: "A&B", kind: "text" },
       ],
-    } as Summary,
+    } as Summary & { status: "Unreviewed" },
   ]);
   expect(html).not.toContain("<script>");
   expect(html).toContain("&lt;svg&gt;");
@@ -50,6 +56,29 @@ it("compares the actual demo and reopens annotated exports", async () => {
     for (const pair of pairPages(4, 4)) {
       const v = await compare(docs, pair, { autoAlign: true, tolerance: 18 });
       rows.push(v.summary);
+      if (pair.a === 1) {
+        const { w, h } = v.summary;
+        const original = v.overlay.toDataURL();
+        for (const mask of [false, true]) {
+          const canvas = highlighted(v, mask, "orangeBlue");
+          const pixels = canvas.getContext("2d")!.getImageData(0, 0, w, h).data;
+          let orange = 0,
+            blue = 0,
+            gray = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i],
+              g = pixels[i + 1],
+              b = pixels[i + 2];
+            if (r > 180 && g < 120 && b < 40) orange++;
+            if (b > 85 && b < 140 && r < 40 && g < 80) blue++;
+            if (r === g && g === b && r < 200) gray++;
+          }
+          expect(orange).toBeGreaterThan(0);
+          expect(blue).toBeGreaterThan(0);
+          expect(gray > 0).toBe(!mask);
+        }
+        expect(v.overlay.toDataURL()).toBe(original);
+      }
       images.set(
         v.summary,
         Buffer.from(highlighted(v).toDataURL().split(",")[1], "base64"),
@@ -75,6 +104,19 @@ it("compares the actual demo and reopens annotated exports", async () => {
     expect(rows[2]).toMatchObject({ dx: -8, dy: -6 });
     expect(rows[2].edits?.[0].before).toContain("five years");
     expect(rows[3].edits?.[0].after).toContain("INTERNAL USE");
+    const md = markdownReport(
+      reviewReport(
+        rows.map((summary) => ({
+          summary,
+          status: summary.a === 1 ? "Flagged" : "Unreviewed",
+        })),
+        true,
+      ),
+    );
+    expect(md).toContain("3 / 4 page pairs changed");
+    expect(md).toContain("¥12,800 → ¥18,200");
+    expect(md).toContain("(-8, -6) | Unreviewed");
+    expect(md).toContain("five years");
     for (const [filter, count] of [
       [false, 5],
       [true, 4],

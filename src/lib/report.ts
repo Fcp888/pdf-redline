@@ -1,5 +1,19 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { Summary } from "./render";
+export const statuses = ["Unreviewed", "Verified", "Flagged"] as const;
+export type ReviewStatus = (typeof statuses)[number];
+export type ReviewRow = { summary: Summary; status: ReviewStatus };
+type ReviewedPage = Summary & { status: ReviewStatus };
+
+export function reviewReport(rows: ReviewRow[], changedOnly: boolean) {
+  const changed = rows.filter((r) => r.summary.different);
+  const pages = (changedOnly ? changed : rows).map(({ summary, status }) => ({
+    ...summary,
+    status,
+  }));
+  return { pages, changed: changed.length, total: rows.length };
+}
+
 export const percent = (p: number) =>
   p > 0 && p < 0.01 ? "<0.01%" : p.toFixed(2) + "%";
 export const label = (s: Summary) =>
@@ -24,9 +38,66 @@ const description = (s: Summary) =>
         : "");
 const excerpt = (s: string) =>
   Array.from(s).length > 80 ? Array.from(s).slice(0, 79).join("") + "…" : s;
-export function htmlReport(rows: Summary[]) {
-  const escape = (s: string) =>
-    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const escape = (s: string) =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+// Keep untrusted PDF text in one table cell, including pipes after backslashes.
+const cell = (value: string) =>
+  escape(value.replace(/\s+/gu, " ").trim()).replace(
+    /[\\|`*_\[\]~@#]/g,
+    (c) => `&#${c.charCodeAt(0)};`,
+  );
+
+function changes(s: Summary) {
+  if (!s.a) return "Inserted page";
+  if (!s.b) return "Deleted page";
+  const notes = [];
+  if (s.sizeChanged) notes.push("Page size changed");
+  if (s.textLayerChanged) notes.push("Text layer changed");
+  for (const e of s.edits ?? []) {
+    const kind = { number: "Number", date: "Date", text: "Text" }[e.kind];
+    const context = e.context ? " · " + cell(e.context) : "";
+    notes.push(
+      `**${kind}**${context} — ${cell(e.before) || "∅"} → ${cell(e.after) || "∅"}`,
+    );
+  }
+  return (
+    notes.join("<br>") ||
+    (!s.different
+      ? "Identical"
+      : s.edits
+        ? "Visual changes only"
+        : "Pixel only (no text layer)")
+  );
+}
+
+export function markdownReport({
+  pages,
+  changed,
+  total,
+}: ReturnType<typeof reviewReport>) {
+  const counts = statuses.map(
+    (status) => `${status} ${pages.filter((p) => p.status === status).length}`,
+  );
+  const lines = [
+    "## PDF Redline review",
+    "",
+    `**${changed} / ${total} page pairs changed** · In this report: ${counts.join(" · ")}`,
+    "",
+  ];
+  if (!pages.length) return [...lines, "No changed pages."].join("\n");
+  return [
+    ...lines,
+    "| Pages | Area changed | B offset (x, y) px | Review | Changes |",
+    "| --- | ---: | ---: | --- | --- |",
+    ...pages.map(
+      (s) =>
+        `| ${label(s)} | ${escape(percent(s.percent))} | (${s.dx}, ${s.dy}) | ${s.status} | ${changes(s)} |`,
+    ),
+  ].join("\n");
+}
+
+export function htmlReport(rows: ReviewedPage[]) {
   return (
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>PDF Redline</title><style>body{font:16px/1.6 system-ui;max-width:850px;margin:5% auto;color:#203446;padding:20px;overflow-wrap:anywhere}article{border-top:1px solid #ccc;break-inside:avoid}del{color:#ba1545}ins{color:#00775d}</style><h1>PDF Redline</h1><p>Private · This report contains document excerpts. B offsets are rendered pixels.</p>` +
     rows
@@ -36,6 +107,8 @@ export function htmlReport(rows: Summary[]) {
           escape(description(s)) +
           "</h3>" +
           (s.different ? "Changed" : "Identical") +
+          " · Review: " +
+          s.status +
           (s.edits ?? [])
             .map(
               (e) =>

@@ -3,6 +3,65 @@ import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import { demo } from "../src/lib/demo";
 
+test("review status follows page pairs across views and exports, then resets on swap", async ({
+  page,
+}) => {
+  // Exercise clipboard success and denial without replacing the user's clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          if (document.body.dataset.copied) throw new Error("Denied");
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await page.goto("./");
+  await page.getByText("EN", { exact: true }).click();
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const thumbs = page.locator(".thumb");
+  await expect(button("Export report")).toBeEnabled();
+  await button("Flagged").click();
+  await expect(thumbs.first()).toContainText("Flagged");
+  const contrast = page.getByLabel("High contrast", { exact: false });
+  await contrast.focus();
+  await page.keyboard.press("Space");
+  await expect(contrast).toBeChecked();
+  await page.getByLabel("Mask only").check();
+  await expect(page.locator(".legend i").first()).toHaveCSS(
+    "background-color",
+    "rgb(213, 94, 0)",
+  );
+  await thumbs.nth(1).click();
+  await button("Verified").click();
+  await thumbs.first().click();
+  await expect(button("Flagged")).toHaveAttribute("aria-pressed", "true");
+  await button("Export report").click();
+  const copy = button("Copy Markdown Review Summary");
+  await copy.click();
+  await expect(page.getByRole("status")).toContainText("Copied to clipboard");
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    /3 \/ 4 page pairs changed.*Verified 0 · Flagged 1/,
+  );
+  await page.getByLabel("Changed pages only").uncheck();
+  await copy.click();
+  await expect(page.getByRole("textbox")).toHaveValue(/Verified 1 · Flagged 1/);
+  const pending = page.waitForEvent("download");
+  await button("JSON").click();
+  const data = JSON.parse(await readFile(await (await pending).path(), "utf8"));
+  expect(data.pages.map((p: { status: string }) => p.status)).toEqual([
+    "Flagged",
+    "Verified",
+    "Unreviewed",
+    "Unreviewed",
+  ]);
+  await button("Swap A / B").click();
+  await expect(thumbs.locator(".Unreviewed")).toHaveCount(4);
+});
+
 test("subpath demo, inspection controls and local PDF export", async ({
   page,
 }) => {

@@ -1,3 +1,5 @@
+import { palettes } from "./palette";
+
 export type Pair = { a: number | null; b: number | null };
 export function pairPages(
   a: number,
@@ -226,9 +228,10 @@ export function diffPixels(
           ? 1
           : 2;
         changed++;
-        overlay[p] = remove ? 224 : 0;
-        overlay[p + 1] = remove ? 33 : 128;
-        overlay[p + 2] = remove ? 79 : 121;
+        const color = remove ? palettes.redTeal.remove : palettes.redTeal.add;
+        overlay[p] = color[0];
+        overlay[p + 1] = color[1];
+        overlay[p + 2] = color[2];
       } else overlay[p] = overlay[p + 1] = overlay[p + 2] = 255 - ink * 0.79;
       overlay[p + 3] = 255;
     }

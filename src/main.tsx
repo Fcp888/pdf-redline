@@ -29,6 +29,9 @@ import {
   CheckCircle2,
   TriangleAlert,
   LoaderCircle,
+  Circle,
+  Flag,
+  Copy,
 } from "lucide-react";
 import { pairPages } from "./lib/diffEngine";
 import { open } from "./lib/open";
@@ -41,18 +44,33 @@ import {
   type Preview,
 } from "./lib/render";
 import { demo } from "./lib/demo";
-import { redline, htmlReport, percent } from "./lib/report";
+import {
+  redline,
+  htmlReport,
+  markdownReport,
+  reviewReport,
+  percent,
+  statuses,
+  type ReviewRow,
+  type ReviewStatus,
+} from "./lib/report";
+import { inkColor, type Palette } from "./lib/palette";
 import logo from "../mark.svg";
 import "./style.css";
 
 type Source = { name: string; data: Uint8Array };
 type Sources = [Source, Source];
 const defaults = { autoAlign: true, tolerance: 18, pageShift: 0, start: 1 };
+const configKeys = Object.keys(defaults) as (keyof typeof defaults)[];
 type T = (zh: string, en: string) => string;
-type Row = {
-  summary: Summary;
+type Row = ReviewRow & {
   pair: ReturnType<typeof pairPages>[number];
   thumbnail: string;
+};
+const statusIcons = {
+  Unreviewed: Circle,
+  Verified: CheckCircle2,
+  Flagged: Flag,
 };
 const modes = [Layers, Columns2, SquareSplitHorizontal, Eye];
 function Viewer({
@@ -61,18 +79,23 @@ function Viewer({
   zoom,
   t,
   mask,
+  palette,
 }: {
   view: Preview;
   mode: number;
   zoom: number;
   t: T;
   mask: boolean;
+  palette: Palette;
 }) {
   const [position, setPosition] = useState(50),
     [showB, flip] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { original, revised, summary: s } = view;
-  const overlay = useMemo(() => highlighted(view, mask), [view, mask]);
+  const overlay = useMemo(
+    () => highlighted(view, mask, palette),
+    [view, mask, palette],
+  );
   useEffect(() => {
     const root = ref.current!;
     const nodes = mode === 0 ? [overlay] : [original, revised];
@@ -85,7 +108,8 @@ function Viewer({
       if (
         e.code === "Space" &&
         !document.querySelector("dialog[open]") &&
-        !(e.target instanceof HTMLInputElement)
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLElement && e.target.closest(".review"))
       ) {
         e.preventDefault();
         if (!e.repeat) flip((v) => !v);
@@ -260,7 +284,15 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, edit] = useState(config);
   const [mask, toggleMask] = useState(false);
+  const [palette, setPalette] = useState<Palette>("redTeal");
+  const [copied, setCopied] = useState(false);
+  const [manualCopy, setManualCopy] = useState("");
   const [drag, hover] = useState(-1);
+  const statusLabels = {
+    Unreviewed: t("待审核", "Unreviewed"),
+    Verified: t("已核实", "Verified"),
+    Flagged: t("需复核", "Flagged"),
+  };
   function show(type: typeof modal) {
     edit(config);
     setModal(type);
@@ -287,6 +319,11 @@ function App() {
   );
   const pair = pairs[index],
     s = rows[index]?.pair === pair ? rows[index]?.summary : undefined;
+  function signOff(status: ReviewStatus) {
+    setRows((current) =>
+      current.map((row) => (row.pair === pair ? { ...row, status } : row)),
+    );
+  }
   const total = rows.filter((r) => r.summary.different).length,
     ready =
       !!pairs.length &&
@@ -354,7 +391,12 @@ function App() {
         const v = await compare(docs, p, config);
         if (!active) return;
         if (p === pairs[0]) first.current = v;
-        const row = { pair: p, summary: v.summary, thumbnail: thumbnail(v) };
+        const row: Row = {
+          pair: p,
+          summary: v.summary,
+          thumbnail: thumbnail(v),
+          status: "Unreviewed",
+        };
         setRows((rows) => [...rows, row]);
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (!active) return;
@@ -415,34 +457,49 @@ function App() {
       setBusy("");
     }
   }
+  async function copyMarkdown() {
+    if (busy || !ready) return;
+    const text = markdownReport(reviewReport(rows, changedOnly));
+    setBusy("markdown");
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setManualCopy("");
+    } catch {
+      setManualCopy(text);
+    } finally {
+      setBusy("");
+    }
+  }
   async function download(format: string) {
     if (!docs || busy || !ready) return;
     setBusy(format);
     try {
-      const summaries = rows.map((r) => r.summary);
-      const selected = changedOnly
-        ? summaries.filter((s) => s.different)
-        : summaries;
-      const data =
-        format === "pdf"
-          ? new Uint8Array(
-              await redline(
-                summaries,
-                async (row) => {
-                  const canvas = highlighted(await compare(docs, row, config));
-                  const png = await new Promise<Blob>((resolve, reject) =>
-                    canvas.toBlob((blob) =>
-                      blob ? resolve(blob) : reject(Error("PNG")),
-                    ),
-                  );
-                  return new Uint8Array(await png.arrayBuffer());
-                },
-                changedOnly,
-              ),
-            )
-          : format === "html"
-            ? htmlReport(selected)
-            : JSON.stringify({ config, pages: selected }, null, 2);
+      let data: BlobPart;
+      if (format === "pdf") {
+        data = new Uint8Array(
+          await redline(
+            rows.map((r) => r.summary),
+            async (row) => {
+              const canvas = highlighted(await compare(docs, row, config));
+              const png = await new Promise<Blob>((resolve, reject) =>
+                canvas.toBlob((blob) =>
+                  blob ? resolve(blob) : reject(Error("PNG")),
+                ),
+              );
+              return new Uint8Array(await png.arrayBuffer());
+            },
+            changedOnly,
+          ),
+        );
+      } else {
+        const { pages } = reviewReport(rows, changedOnly);
+        data =
+          format === "html"
+            ? htmlReport(pages)
+            : JSON.stringify({ config, pages }, null, 2);
+      }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
         new Blob([data], {
@@ -610,11 +667,13 @@ function App() {
           <nav>
             {pairs.map((p, i) => {
               const row = rows[i],
-                r = row?.summary;
+                r = row?.summary,
+                StatusIcon = row && statusIcons[row.status];
               return (
                 <button
                   key={i}
                   className={"thumb " + (i === index ? "selected" : "")}
+                  aria-current={i === index ? "page" : undefined}
                   title={"A " + (p.a ?? "–") + " ↔ B " + (p.b ?? "–")}
                   onClick={() => go(i)}
                 >
@@ -644,6 +703,12 @@ function App() {
                       )}
                     </small>
                   </span>
+                  {row && (
+                    <small className={"signoff " + row.status}>
+                      <StatusIcon aria-hidden="true" />
+                      {statusLabels[row.status]}
+                    </small>
+                  )}
                 </button>
               );
             })}
@@ -692,6 +757,7 @@ function App() {
           {view ? (
             <Viewer
               mask={mask}
+              palette={palette}
               view={view}
               key={index}
               mode={mode}
@@ -706,15 +772,19 @@ function App() {
           <div className="legend">
             {mode === 0 ? (
               <>
-                <i />
-                {t("删除", "Removed")}
-                <i />
-                {t("新增", "Added")}
+                <span>
+                  <i style={{ background: inkColor(palette, "remove") }} />
+                  {t("删除", "Removed")}
+                </span>
+                <span>
+                  <i style={{ background: inkColor(palette, "add") }} />
+                  {t("新增", "Added")}
+                </span>
                 {!mask && (
-                  <>
+                  <span>
                     <i />
                     {t("未变更", "Unchanged")}
-                  </>
+                  </span>
                 )}
                 <label>
                   <input
@@ -723,6 +793,21 @@ function App() {
                     onChange={(e) => toggleMask(e.target.checked)}
                   />
                   {t("仅看差异", "Mask only")}
+                </label>
+                <label
+                  title={t(
+                    "高对比度配色：橙色删除，蓝色新增",
+                    "High contrast: orange for removals, blue for additions",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={palette === "orangeBlue"}
+                    onChange={(e) =>
+                      setPalette(e.target.checked ? "orangeBlue" : "redTeal")
+                    }
+                  />
+                  {t("高对比度（橙 / 蓝）", "High contrast (orange / blue)")}
                 </label>
               </>
             ) : (
@@ -744,7 +829,31 @@ function App() {
             )}
           </div>
           <div className="inspector">
-            {s && <Details s={s} key={index} t={t} />}
+            {s && (
+              <>
+                <div
+                  className="review"
+                  role="group"
+                  aria-label={t("审核状态", "Review status")}
+                >
+                  {statuses.map((status) => {
+                    const Icon = statusIcons[status];
+                    return (
+                      <button
+                        key={status}
+                        className={status}
+                        aria-pressed={rows[index].status === status}
+                        onClick={() => signOff(status)}
+                      >
+                        <Icon aria-hidden="true" />
+                        {statusLabels[status]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Details s={s} key={index} t={t} />
+              </>
+            )}
           </div>
           <div className="action">
             <button onClick={next} disabled={!total}>
@@ -774,6 +883,10 @@ function App() {
       </footer>
       <dialog
         ref={dialog}
+        onClose={() => {
+          setCopied(false);
+          setManualCopy("");
+        }}
         onCancel={(e) => {
           if (busy) e.preventDefault();
         }}
@@ -793,7 +906,8 @@ function App() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              configure(draft);
+              if (configKeys.some((key) => draft[key] !== config[key]))
+                configure(draft);
               go(0);
               dialog.current?.close();
             }}
@@ -847,6 +961,14 @@ function App() {
                 "For two pages inserted at B3, start at 3 with shift 2. Use −2 for two pages removed.",
               )}
             </p>
+            {rows.some((row) => row.status !== "Unreviewed") && (
+              <p className="warning">
+                {t(
+                  "修改对比设置会重置所有审核状态。",
+                  "Changing comparison settings resets all review statuses.",
+                )}
+              </p>
+            )}
             <button className="primary">{t("应用设置", "Apply")}</button>
           </form>
         ) : modal === "demo" ? (
@@ -881,10 +1003,36 @@ function App() {
                 disabled={!!busy}
                 type="checkbox"
                 checked={changedOnly}
-                onChange={(e) => filter(e.target.checked)}
+                onChange={(e) => {
+                  filter(e.target.checked);
+                  setCopied(false);
+                  setManualCopy("");
+                }}
               />
               {t("仅导出有变化的页面", "Changed pages only")}
             </label>
+            <button className="format" disabled={!!busy} onClick={copyMarkdown}>
+              <Copy />
+              {t("复制 Markdown 审阅摘要", "Copy Markdown Review Summary")}
+            </button>
+            <div role="status">
+              {copied && t("已复制到剪贴板", "Copied to clipboard")}
+              {manualCopy &&
+                t(
+                  "无法访问剪贴板，请手动复制下方摘要。",
+                  "Clipboard unavailable. Copy the selected summary below.",
+                )}
+            </div>
+            {manualCopy && (
+              <textarea
+                aria-label={t("Markdown 审阅摘要", "Markdown review summary")}
+                readOnly
+                autoFocus
+                rows={5}
+                value={manualCopy}
+                onFocus={(e) => e.target.select()}
+              />
+            )}
             {["pdf", "html", "json"].map((f) => (
               <button
                 key={f}

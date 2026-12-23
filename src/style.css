@@ -365,6 +365,53 @@ nav {
   background: #ffe7eb;
   color: var(--rose);
 }
+.thumb .signoff {
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 0;
+  font-size: 11px;
+  color: #526274;
+  background: transparent;
+}
+.review {
+  display: flex;
+  padding: 3px;
+  background: #f1f4f6;
+  border-radius: 9px;
+  margin-bottom: 14px;
+}
+.review button {
+  flex: 1;
+  font-size: 12px;
+  padding: 8px 4px;
+  gap: 4px;
+  color: #526274;
+}
+.review svg {
+  width: 14px;
+  height: 14px;
+}
+.review [aria-pressed="true"] {
+  font-weight: 650;
+  background: white;
+  box-shadow: 0 1px 4px #192f4826;
+  outline: 1px solid currentColor;
+}
+.review button:focus-visible {
+  outline: 2px solid #1263ae;
+  outline-offset: 2px;
+}
+.thumb .Verified,
+.review .Verified[aria-pressed="true"] {
+  color: #006854;
+  background: #d9f4ea;
+}
+.thumb .Flagged,
+.review .Flagged[aria-pressed="true"] {
+  color: #894007;
+  background: #fff0d6;
+}
 .tools {
   justify-content: space-between;
   font-weight: 400;
@@ -495,7 +542,9 @@ nav {
   right: 5px;
 }
 .legend {
-  height: 38px;
+  min-height: 38px;
+  padding: 5px;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 7px;
   color: #4d5f70;
@@ -503,23 +552,21 @@ nav {
   border-top: 1px solid var(--line);
   flex-shrink: 0;
 }
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 4px;
+}
 .legend label {
-  margin-left: 12px;
   cursor: pointer;
   gap: 4px;
 }
 .legend i {
   width: 10px;
   height: 10px;
-  background: #e5355b;
-  border-radius: 3px;
-}
-.legend i + i {
-  margin-left: 20px;
-  background: #008781;
-}
-.legend i:nth-of-type(3) {
   background: #a6afb8;
+  border-radius: 3px;
 }
 .details {
   border-left: 1px solid var(--line);
@@ -670,6 +717,15 @@ form,
 }
 dialog label {
   margin-bottom: 18px;
+}
+dialog [role="status"]:not(:empty) {
+  margin-top: 8px;
+  color: var(--teal);
+  font-size: 13px;
+}
+dialog textarea {
+  margin-top: 8px;
+  width: 100%;
 }
 dialog input[type="number"] {
   padding: 6px;
@@ -845,7 +901,7 @@ p {
   }
   .thumb {
     padding: 2px 6px;
-    min-width: 79px;
+    min-width: 94px;
     width: auto;
     margin: 0;
   }
@@ -860,9 +916,11 @@ p {
   .viewer {
     height: 70dvh;
   }
-  .legend i + i,
-  .legend label {
-    margin-left: 5px;
+  .review button {
+    flex-direction: column;
+  }
+  .format {
+    white-space: normal;
   }
   .legend {
     gap: 4px;

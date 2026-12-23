@@ -42,7 +42,9 @@ npm run preview -- --host 127.0.0.1
 1. 点击或拖放文件到 A 和 B，分别替换原始版和修订版。中间的双箭头可交换版本。
 2. 通过缩略图和「下一个变化页」定位。叠加视图中，红色表示删除，青绿色表示新增。「仅看差异」隐藏未变像素。并排视图共用缩放和滚动，卷帘可以拖动，闪烁模式按空格键切换。
 3. 在「对比设置」调整颜色容差（0–60，默认 18）和自动对齐。若 B 在第 3 页插入 2 页，将起始页设为 3、偏移设为 2。A3 将与 B5 配对，B3 和 B4 单列。若 B 删除 2 页，偏移填 −2。一次支持一段连续插删。
-4. 导出带摘要和叠加图的 PDF、独立 HTML 或 JSON。默认只导出变化页。**报告包含原文摘录，PDF 还包含页面图像，分享前请复核。**
+4. 在叠加或「仅看差异」视图中勾选「高对比度」，橙色表示删除，蓝色表示新增。缩略图和 PDF 导出保留红绿配色。
+5. 在右侧将当前页对标为「待审核」「已核实」或「需复核」。缩略图同步显示状态。状态仅存于内存，刷新、替换或交换文件、修改对比参数都会重置。
+6. 在「导出报告」中复制 Markdown 审阅摘要，或下载带标注的 PDF、独立 HTML 或 JSON。默认只导出变化页。Markdown、HTML 和 JSON 包含审核状态。**报告和剪贴板内容包含原文摘录，PDF 还包含页面图像，分享前请复核。**
 
 ### 隐私与边界
 
@@ -67,7 +69,10 @@ With Node.js 24 and npm, run the [local setup commands](#本地运行) above. Op
 - Drop an original on A and a revision on B, or click each file selector. Use the arrows to reverse the comparison. Check the A/B page numbers in the inspector.
 - In **Settings**, a shift of +2 starting at page 3 treats B3–B4 as inserted, pairing A3 with B5. Use −2 for two deletions. A single contiguous insertion or deletion is supported per run. Unpaired pages remain visible.
 - **Overlay** fades common ink. Crimson indicates lost ink and teal indicates new ink. A dashed box marks a deletion and the text list uses minus/plus signs. For color substitutions, the darker side determines direction. Use **Mask only** to isolate changes, **Side by side** for shared zoom, **Curtain** to drag the boundary, or **Flicker** and Space to switch A/B manually.
-- Export a printable PDF with a paginated summary and flattened annotated images, standalone HTML or JSON. The changed-only filter starts enabled. The PDF summary can also show alignment offsets on otherwise identical pairs. PDF excerpts are shortened to 80 characters. Non-Latin excerpts use the browser’s available fonts.
+- **High contrast** switches Overlay and Mask to orange for removals and blue for additions. Thumbnails and the annotated PDF retain red and teal.
+- Mark each pair **Unreviewed**, **Verified** or **Flagged** in the inspector. The thumbnail rail mirrors your choices. Status lives in memory and resets on reload, file replacement, swap or a change to comparison settings.
+- Choose **Export report → Copy Markdown Review Summary** for a table of page pairs, affected area, offsets, review status and edits. If clipboard access fails, copy the selected text manually. Check excerpts before sharing. The changed-only filter starts enabled. Status counts cover the exported pairs. HTML and JSON also include each pair’s status.
+- Export a printable PDF with a paginated summary and flattened annotated images. The PDF summary can also show alignment offsets on otherwise identical pairs. PDF excerpts are shortened to 80 characters. Non-Latin excerpts use the browser’s available fonts.
 
 ### How it works and where it can fail
 
