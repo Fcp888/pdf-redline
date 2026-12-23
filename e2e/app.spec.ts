@@ -48,7 +48,9 @@ test("review status follows page pairs across views and exports, then resets on 
   );
   await page.getByLabel("Changed pages only").uncheck();
   await copy.click();
-  await expect(page.getByRole("textbox")).toHaveValue(/Verified 1 · Flagged 1/);
+  await expect(
+    page.getByRole("textbox", { name: "Markdown review summary" }),
+  ).toHaveValue(/Verified 1 · Flagged 1/);
   const pending = page.waitForEvent("download");
   await button("JSON").click();
   const data = JSON.parse(await readFile(await (await pending).path(), "utf8"));
