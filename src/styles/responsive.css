@@ -1,0 +1,249 @@
+@media (max-width: 1280px) {
+  .tagline,
+  .dropCue {
+    display: none;
+  }
+}
+@media (max-width: 1200px) {
+  main {
+    grid-template-columns: 135px minmax(0, 1fr) 286px;
+  }
+  .modes button {
+    padding: 6px 8px;
+  }
+  .tools {
+    padding: 0 10px;
+  }
+  .inspector {
+    padding: 14px;
+  }
+  .scroll {
+    padding: 18px;
+  }
+}
+@media (max-width: 1070px) {
+  .modes span {
+    display: none;
+  }
+  .modes button {
+    padding: 8px 12px;
+  }
+  .privacy,
+  .info span {
+    display: none;
+  }
+  header {
+    gap: 10px;
+    padding: 0 16px;
+  }
+  .sources {
+    padding: 10px 14px;
+  }
+  .guide {
+    padding: 7px 14px;
+  }
+  .source {
+    padding: 10px;
+    gap: 8px;
+  }
+}
+@media (max-width: 860px) {
+  #root {
+    height: auto;
+    min-height: 100dvh;
+  }
+  main {
+    grid-template-columns: 108px minmax(0, 1fr);
+    grid-template-rows: 72dvh auto;
+  }
+  .details {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  nav {
+    padding: 9px 4px;
+  }
+  .pages .heading {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+  .pages .heading svg,
+  .meta {
+    display: none;
+  }
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px;
+    gap: 6px;
+  }
+  .brand {
+    font-size: 18px;
+  }
+  .sample {
+    font-size: 11px;
+  }
+  .primary,
+  .settings {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .info strong {
+    font-size: 12px;
+  }
+  .source svg {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .sources {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .slot {
+    flex-basis: 100%;
+  }
+  .slot:nth-child(2) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .settings {
+    margin-left: 0;
+  }
+  .swap {
+    margin: 0;
+  }
+  .source {
+    padding: 5px 8px;
+  }
+  .source b {
+    width: 25px;
+    height: 25px;
+  }
+  .guide {
+    padding: 6px 10px;
+    gap: 6px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .guide ol {
+    order: 3;
+    flex-basis: 100%;
+    gap: 4px 6px;
+    font-size: 11px;
+  }
+  .guide ol svg {
+    display: none;
+  }
+  .guide li {
+    white-space: normal;
+  }
+  .sample {
+    order: 5;
+    width: 100%;
+    padding: 4px;
+  }
+  .lang button {
+    padding: 3px 5px;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+  .brand img {
+    width: 25px;
+  }
+  .alertBar {
+    padding: 8px 10px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  main {
+    display: flex;
+    flex-direction: column;
+  }
+  .pages {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  nav {
+    display: flex;
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .thumb {
+    padding: 2px 6px;
+    min-width: 94px;
+    width: auto;
+    margin: 0;
+  }
+  .thumb span {
+    gap: 5px;
+    margin: 0;
+  }
+  .thumb div,
+  .pages .heading {
+    display: none;
+  }
+  .viewer {
+    height: 70dvh;
+  }
+  .tools {
+    padding: 6px 8px;
+    min-height: 48px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .review button {
+    flex-direction: column;
+  }
+  .sessionActions {
+    grid-template-columns: 1fr;
+  }
+  .format {
+    white-space: normal;
+  }
+  .legend {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .legendHint {
+    display: none;
+  }
+  .scroll {
+    padding: 10px;
+  }
+  .modes button {
+    padding: 6px 8px;
+  }
+  .zoom {
+    gap: 0;
+  }
+  .zoomValue {
+    min-width: 34px;
+    font-size: 12px;
+  }
+  .zoom button {
+    padding: 5px;
+  }
+  .zoom button:last-child {
+    margin: 0;
+    padding: 5px;
+  }
+  footer {
+    font-size: 10px;
+    padding: 0 8px;
+    gap: 5px;
+    overflow: hidden;
+  }
+  footer span:first-child {
+    padding-right: 8px;
+    margin-right: 4px;
+  }
+  footer span:last-child,
+  header .primary svg:last-child {
+    display: none;
+  }
+}

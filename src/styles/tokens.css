@@ -1,0 +1,112 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    14px/1.5 Inter,
+    "Segoe UI",
+    "Microsoft YaHei",
+    sans-serif;
+  color: #203143;
+  --dark: #122438;
+  --muted: #617182;
+  --line: #dee4e9;
+  --teal: #007966;
+  --mint: #e5f6f0;
+  --rose: #cc3152;
+  accent-color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+body {
+  background: white;
+}
+#root {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  min-height: 530px;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+label,
+.heading,
+header,
+.privacy,
+.brand,
+.sources,
+.slot,
+.lang,
+.tools,
+.modes,
+.zoom,
+.legend,
+.action,
+footer,
+footer span,
+.pair,
+.textTitle,
+.cardtitle,
+.old,
+.new,
+.stats,
+.warning,
+.notice,
+[role="alert"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+button {
+  justify-content: center;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 8px 11px;
+  transition:
+    background 0.13s,
+    color 0.13s,
+    border-color 0.13s;
+}
+button:hover {
+  background: #f1f5f6;
+  color: var(--teal);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+.source:focus-within {
+  outline: 2px solid #449ad7;
+  outline-offset: 1px;
+}
+svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  stroke-width: 1.8;
+}
+.spacer {
+  flex: 1;
+}
+.loading {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+p {
+  color: var(--muted);
+  line-height: 1.7;
+  font-size: 13px;
+}

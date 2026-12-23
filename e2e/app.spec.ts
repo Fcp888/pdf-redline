@@ -143,3 +143,52 @@ test("file replacement, pairing and recovery from a bad PDF", async ({
   await page.locator(".action button").click();
   await expect(page.locator(".inspector")).toContainText("删除页面");
 });
+
+test("safe keyboard shortcuts, Escape dialog close, error recovery, and mobile 390x844 layout", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await expect(page.locator("footer")).toContainText("对比完成3 / 4");
+
+  // Shortcuts must not hijack typing inside reviewer notes.
+  const note = page.getByLabel("本页审核备注");
+  await note.click();
+  await note.fill("note 2 n j k");
+  await expect(page.locator(".pair")).toContainText("A 1");
+
+  // Safe shortcuts work outside inputs.
+  await note.blur();
+  await page.keyboard.press("n");
+  await expect(page.locator(".pair")).toContainText("A 3");
+  await page.keyboard.press("2");
+  await expect(page.getByRole("button", { name: "并排" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Escape closes dialogs cleanly.
+  await page.locator(".settings").click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+  // One-click demo recovery from a non-PDF file.
+  await page.getByLabel("PDF A", { exact: true }).setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello world"),
+  });
+  await expect(page.getByRole("alert")).toContainText("不是有效的 PDF");
+
+  // Mobile 390x844 has zero horizontal overflow even with guide and alert visible.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  // Dismiss error via one-click reload demo.
+  await page.getByRole("button", { name: "重新加载示例" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("footer")).toContainText("对比完成3 / 4");
+});
