@@ -58,7 +58,9 @@ function Stage({
         !(e.target instanceof HTMLElement && e.target.isContentEditable) &&
         !(
           e.target instanceof HTMLElement &&
-          e.target.closest("button, a, input, textarea, select, .review")
+          (e.target.closest("a, input, textarea, select, .review") ||
+            (e.target.closest("button") &&
+              !e.target.closest('.modes button[aria-pressed="true"]')))
         )
       ) {
         e.preventDefault();
