@@ -69,6 +69,7 @@ export function ExportPanel({
   const [copied, setCopied] = useState(false);
   const [manualCopy, setManualCopy] = useState("");
   const [sessionNotice, setSessionNotice] = useState<Notice | null>(null);
+  const maxSessionBytes = 5 * 1024 * 1024;
 
   async function copyMarkdown() {
     if (busy || !ready) return;
@@ -127,6 +128,16 @@ export function ExportPanel({
 
   async function loadSession(file: File | undefined) {
     if (!file || !files || !docs || busy) return;
+    if (file.size > maxSessionBytes) {
+      setSessionNotice({
+        tone: "error",
+        text: t(
+          "无法载入会话：文件超过 5 MB 大小限制。",
+          "Could not load session: file exceeds the 5 MB limit.",
+        ),
+      });
+      return;
+    }
     onBusy("session");
     try {
       const [raw, hashA, hashB] = await Promise.all([
@@ -176,7 +187,7 @@ export function ExportPanel({
       if (format === "pdf") {
         data = new Uint8Array(
           await redline(
-            rows.map((r) => r.summary),
+            rows,
             async (row) => {
               const canvas = highlighted(await compare(docs, row, config));
               const png = await new Promise<Blob>((resolve, reject) =>
@@ -190,11 +201,14 @@ export function ExportPanel({
           ),
         );
       } else {
-        const { pages } = reviewReport(rows, changedOnly);
+        const report = reviewReport(rows, changedOnly);
         data =
           format === "html"
-            ? htmlReport(pages)
-            : JSON.stringify({ config, pages }, null, 2);
+            ? htmlReport(report.pages, t("zh-CN", "en"), {
+                changed: report.changed,
+                total: report.total,
+              })
+            : JSON.stringify({ config, pages: report.pages }, null, 2);
       }
       triggerDownload(
         data,
@@ -231,7 +245,7 @@ export function ExportPanel({
         />
         {t("仅导出有变化的页面", "Changed pages only")}
       </label>
-      <button className="format" disabled={!!busy} onClick={copyMarkdown}>
+      <button className="format" disabled={!!busy || !ready} onClick={copyMarkdown}>
         <Copy />
         {t("复制 Markdown 审阅摘要", "Copy Markdown Review Summary")}
       </button>
@@ -257,7 +271,7 @@ export function ExportPanel({
         <button
           key={format}
           className="format"
-          disabled={!!busy}
+          disabled={!!busy || !ready}
           onClick={() => void download(format)}
         >
           {busy === format ? (
@@ -275,7 +289,7 @@ export function ExportPanel({
       <div className="sessionActions">
         <button
           className="format"
-          disabled={!!busy}
+          disabled={!!busy || !ready}
           onClick={() => void saveSession()}
         >
           <Download />

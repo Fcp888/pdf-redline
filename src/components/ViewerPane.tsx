@@ -55,11 +55,11 @@ function Stage({
       if (
         e.code === "Space" &&
         !document.querySelector("dialog[open]") &&
-        !(e.target instanceof HTMLInputElement) &&
-        !(e.target instanceof HTMLTextAreaElement) &&
-        !(e.target instanceof HTMLSelectElement) &&
         !(e.target instanceof HTMLElement && e.target.isContentEditable) &&
-        !(e.target instanceof HTMLElement && e.target.closest(".review"))
+        !(
+          e.target instanceof HTMLElement &&
+          e.target.closest("button, a, input, textarea, select, .review")
+        )
       ) {
         e.preventDefault();
         if (!e.repeat) setShowB((current) => !current);

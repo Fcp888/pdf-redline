@@ -100,9 +100,18 @@ export function markdownReport({
   ].join("\n");
 }
 
-export function htmlReport(rows: ReviewedPage[]) {
+export function htmlReport(
+  rows: ReviewedPage[],
+  lang = "en",
+  totals?: { changed: number; total: number },
+) {
+  const changed = totals?.changed ?? rows.filter((r) => r.different).length;
+  const total = totals?.total ?? rows.length;
+  const counts = statuses.map(
+    (status) => `${status} ${rows.filter((p) => p.status === status).length}`,
+  );
   return (
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>PDF Redline</title><style>body{font:16px/1.6 system-ui;max-width:850px;margin:5% auto;color:#203446;padding:20px;overflow-wrap:anywhere}article{border-top:1px solid #ccc;break-inside:avoid}del{color:#ba1545}ins{color:#00775d}</style><h1>PDF Redline</h1><p>Private · This report contains document excerpts. B offsets are rendered pixels.</p>` +
+    `<!doctype html><html lang="${escape(lang)}"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>PDF Redline</title><style>body{font:16px/1.6 system-ui;max-width:850px;margin:5% auto;color:#203446;padding:20px;overflow-wrap:anywhere}article{border-top:1px solid #ccc;break-inside:avoid}del{color:#ba1545}ins{color:#00775d}</style><h1>PDF Redline</h1><p>Private · This report contains document excerpts. B offsets are rendered pixels.</p><p><strong>${changed} / ${total} page pairs changed</strong> · In this report: ${counts.join(" · ")}</p>` +
     rows
       .map(
         (s) =>
@@ -133,17 +142,30 @@ export function htmlReport(rows: ReviewedPage[]) {
 }
 
 export async function redline(
-  rows: Summary[],
+  rows: (Summary | ReviewRow)[],
   render: (row: Summary) => Promise<Uint8Array>,
   changedOnly: boolean,
 ) {
+  const normalized = rows.map((entry) =>
+    "summary" in entry
+      ? {
+          summary: entry.summary,
+          status: entry.status,
+          note: entry.note?.replace(/\s+/gu, " ").trim() || undefined,
+        }
+      : { summary: entry, status: undefined, note: undefined },
+  );
+  const hasReview = normalized.some((r) => r.status !== undefined);
+  const statusCounts = statuses.map(
+    (status) => `${status} ${normalized.filter((r) => r.status === status).length}`,
+  );
   const pdf = await PDFDocument.create();
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const dark = rgb(0.1, 0.18, 0.26),
     teal = rgb(0, 0.45, 0.38),
     rose = rgb(0.75, 0.11, 0.28);
-  const changed = rows.filter((r) => r.different);
+  const changed = normalized.filter((r) => r.summary.different);
   function cover() {
     const p = pdf.addPage([612, 792]);
     p.drawText("PDF  /  REDLINE", {
@@ -163,14 +185,23 @@ export async function redline(
     p.drawText(
       changed.length +
         " changed  /  " +
-        rows.length +
+        normalized.length +
         " page pairs      |      Red: removed     Teal: added     |     " +
         (changedOnly ? "Changed pages only" : "All pages"),
-      { x: 42, y: 658, size: 11, font: normal, color: dark },
+      { x: 42, y: hasReview ? 664 : 658, size: 11, font: normal, color: dark },
     );
+    if (hasReview) {
+      p.drawText("Review: " + statusCounts.join("  |  "), {
+        x: 42,
+        y: 647,
+        size: 10,
+        font: normal,
+        color: dark,
+      });
+    }
     p.drawLine({
-      start: { x: 42, y: 640 },
-      end: { x: 570, y: 640 },
+      start: { x: 42, y: hasReview ? 635 : 640 },
+      end: { x: 570, y: hasReview ? 635 : 640 },
       thickness: 1,
       color: teal,
     });
@@ -183,20 +214,65 @@ export async function redline(
   }
   let page = cover(),
     y = 610;
-  for (const row of rows) {
-    if (!row.different && !row.dx && !row.dy) continue;
+  async function drawLine(
+    prefix: string,
+    value: string,
+    color: ReturnType<typeof rgb>,
+    hex: string,
+  ) {
+    const line = prefix + excerpt(value);
+    if (/^[\x20-\x7e¥€…]+$/.test(line)) {
+      page.drawText(line, {
+        x: 53,
+        y,
+        size: Math.min(10, 510 / normal.widthOfTextAtSize(line, 1)),
+        font: normal,
+        color,
+      });
+    } else {
+      // Browser fonts preserve non-WinAnsi glyphs without fetching a font.
+      const c = document.createElement("canvas");
+      c.width = 1530;
+      c.height = 42;
+      const ctx = c.getContext("2d")!;
+      ctx.font = "30px sans-serif";
+      ctx.fillStyle = hex;
+      ctx.fillText(line, 0, 32, 1530);
+      page.drawImage(await pdf.embedPng(c.toDataURL()), {
+        x: 53,
+        y: y - 3,
+        width: 510,
+        height: 14,
+      });
+    }
+    y -= 16;
+  }
+  for (const { summary: row, status, note } of normalized) {
+    if (
+      !row.different &&
+      !row.dx &&
+      !row.dy &&
+      (!status || status === "Unreviewed") &&
+      !note
+    ) {
+      continue;
+    }
     if (y < 125) {
       page = cover();
       y = 610;
     }
-    page.drawText(description(row), {
+    const heading = description(row) + (status ? "     [" + status + "]" : "");
+    page.drawText(heading, {
       x: 42,
       y,
-      size: 11,
+      size: Math.min(11, 528 / bold.widthOfTextAtSize(heading, 1)),
       font: bold,
       color: dark,
     });
     y -= 21;
+    if (note) {
+      await drawLine("Note: ", note, dark, "#24364c");
+    }
     for (const e of row.edits ?? []) {
       if (y < 108) {
         page = cover();
@@ -210,53 +286,31 @@ export async function redline(
         });
         y -= 21;
       }
-      for (const [prefix, value, color] of [
-        ["", e.context, dark],
-        ["- ", e.before, rose],
-        ["+ ", e.after, teal],
+      for (const [prefix, value, color, hex] of [
+        ["", e.context, dark, "#24364c"],
+        ["- ", e.before, rose, "#bc1d46"],
+        ["+ ", e.after, teal, "#00745f"],
       ] as const) {
         if (!value) continue;
-        const line = prefix + excerpt(value);
-        if (/^[\x20-\x7e¥€…]+$/.test(line)) {
-          page.drawText(line, {
-            x: 53,
-            y,
-            size: Math.min(10, 510 / normal.widthOfTextAtSize(line, 1)),
-            font: normal,
-            color,
-          });
-        } else {
-          // Browser fonts preserve non-WinAnsi glyphs without fetching a font.
-          const c = document.createElement("canvas");
-          c.width = 1530;
-          c.height = 42;
-          const ctx = c.getContext("2d")!;
-          ctx.font = "30px sans-serif";
-          ctx.fillStyle =
-            prefix === "- " ? "#bc1d46" : prefix ? "#00745f" : "#24364c";
-          ctx.fillText(line, 0, 32, 1530);
-          page.drawImage(await pdf.embedPng(c.toDataURL()), {
-            x: 53,
-            y: y - 3,
-            width: 510,
-            height: 14,
-          });
-        }
-        y -= 16;
+        await drawLine(prefix, value, color, hex);
       }
     }
     y -= 12;
   }
-  for (const row of changedOnly ? changed : rows) {
+  for (const { summary: row, status } of changedOnly ? changed : normalized) {
     const img = await pdf.embedPng(await render(row));
     const landscape = img.width > img.height;
     const p = pdf.addPage(landscape ? [792, 612] : [612, 792]);
     const { width, height } = p.getSize();
     const fit = img.scaleToFit(width - 44, height - 76);
-    p.drawText("PDF REDLINE    /    " + description(row), {
+    const pageTitle =
+      "PDF REDLINE    /    " +
+      description(row) +
+      (status ? "     [" + status + "]" : "");
+    p.drawText(pageTitle, {
       x: 22,
       y: height - 31,
-      size: 10,
+      size: Math.min(10, (width - 44) / bold.widthOfTextAtSize(pageTitle, 1)),
       font: bold,
       color: dark,
     });

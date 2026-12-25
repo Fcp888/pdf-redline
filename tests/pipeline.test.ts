@@ -124,6 +124,28 @@ it("compares the actual demo and reopens annotated exports", async () => {
       const pdf = await PDFDocument.load(await redline(rows, render, filter));
       expect(pdf.getPageCount()).toBe(count);
     }
+    const reviewedPdf = await PDFDocument.load(
+      await redline(
+        rows.map((summary) => ({
+          summary,
+          status:
+            summary.a === 1
+              ? "Flagged"
+              : summary.a === 2
+                ? "Verified"
+                : "Unreviewed",
+          note:
+            summary.a === 1
+              ? "Check interest rate"
+              : summary.a === 2
+                ? "已核对无误\n第二行备注"
+                : undefined,
+        })),
+        render,
+        false,
+      ),
+    );
+    expect(reviewedPdf.getPageCount()).toBe(5);
   } finally {
     await Promise.all(tasks.map((task) => task.destroy()));
   }

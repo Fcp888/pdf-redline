@@ -57,7 +57,7 @@ nav {
 }
 .thumb small {
   font-size: 11px;
-  color: #008469;
+  color: #006854;
   background: #e4f7ef;
   border-radius: 5px;
   padding: 2px 6px;
@@ -70,7 +70,7 @@ nav {
 }
 .thumb .changed {
   background: #ffe7eb;
-  color: var(--rose);
+  color: #a61e3d;
 }
 .thumb .signoff {
   justify-content: center;
@@ -182,6 +182,9 @@ nav {
   width: 100%;
   height: 100%;
   margin: 0;
+}
+.paper:has(input:focus-visible) .curtain svg {
+  box-shadow: 0 0 0 3px #449ad7;
 }
 .tag {
   position: absolute;

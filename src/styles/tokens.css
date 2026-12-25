@@ -84,7 +84,9 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-.source:focus-within {
+.source:focus-within,
+.fileBtn:focus-within,
+.paper:has(input:focus-visible) {
   outline: 2px solid #449ad7;
   outline-offset: 1px;
 }

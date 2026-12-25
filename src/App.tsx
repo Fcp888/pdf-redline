@@ -41,6 +41,17 @@ export function App() {
       "PDF Redline · " + t("离线 PDF 对比", "Offline PDF comparison");
   }, [en]);
 
+  // Prevent accidental drops outside A/B slots from replacing the page.
+  useEffect(() => {
+    const prevent = (e: DragEvent) => e.preventDefault();
+    window.addEventListener("dragover", prevent);
+    window.addEventListener("drop", prevent);
+    return () => {
+      window.removeEventListener("dragover", prevent);
+      window.removeEventListener("drop", prevent);
+    };
+  }, []);
+
   // Safe global shortcuts that never fire inside form inputs or dialogs.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {

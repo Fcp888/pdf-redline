@@ -62,13 +62,20 @@ describe("review exports", () => {
     expect(page).not.toHaveProperty("status");
   });
   it("includes all three review states in standalone HTML and respects filtering", () => {
-    const html = htmlReport(reviewReport(rows, false).pages);
+    const html = htmlReport(reviewReport(rows, false).pages, "zh-CN", {
+      changed: 2,
+      total: 3,
+    });
+    expect(html).toContain('<html lang="zh-CN">');
+    expect(html).toContain("<strong>2 / 3 page pairs changed</strong>");
+    expect(html).toContain("Unreviewed 1 · Verified 1 · Flagged 1");
     expect(html).toContain("Changed · Review: Flagged");
     expect(html).toContain("Identical · Review: Verified");
     expect(html).toContain("Changed · Review: Unreviewed");
-    expect(htmlReport(reviewReport(rows, true).pages)).not.toContain(
-      "Verified",
-    );
+    const changedOnlyHtml = htmlReport(reviewReport(rows, true).pages);
+    expect(changedOnlyHtml).toContain('<html lang="en">');
+    expect(changedOnlyHtml).toContain("Unreviewed 1 · Verified 0 · Flagged 1");
+    expect(changedOnlyHtml).not.toContain("Identical · Review: Verified");
   });
   it("counts changed pairs against the full comparison and statuses against the selection", () => {
     const md = markdownReport(reviewReport(rows, true));
